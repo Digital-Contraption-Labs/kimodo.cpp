@@ -62,9 +62,11 @@ struct constraint_v2 {
     uint32_t size; kimodo_constraint_type type; uint32_t end_effectors; uint32_t frame_count; const uint32_t *frames;
     const float *root_positions; const float *local_rotations_xyzw; const float *smooth_root_2d; const float *root_heading;
 };
+struct gpu_info_v3 { uint32_t size; char name[256]; uint64_t memory_total; uint64_t memory_free; };
 // A version-1 caller's options end at constraint_cfg_weight.
 constexpr uint32_t options_v1_size = offsetof(kimodo_generation_options, first_heading);
 static_assert(sizeof(runtime_options_v2) == offsetof(kimodo_runtime_options, gpu_index));
+static_assert(sizeof(gpu_info_v3) == offsetof(kimodo_gpu_info, type));
 static_assert(sizeof(generation_options_v2) < sizeof(kimodo_generation_options));
 static_assert(sizeof(constraint_v2) == offsetof(kimodo_constraint, local_rotations_axis_angle));
 
@@ -270,7 +272,7 @@ int kimodo_gpu_count(void) {
 int kimodo_gpu_info_get(int gpu_index, kimodo_gpu_info *out) {
     try {
         quiet();
-        if (!out || out->size != sizeof(*out) || gpu_index < 0) return -1;
+        if (!out || (out->size != sizeof(*out) && out->size != sizeof(gpu_info_v3)) || gpu_index < 0) return -1;
         const auto gpus = kimodo::list_gpus();
         if (static_cast<size_t>(gpu_index) >= gpus.size()) return -1;
         const auto &gpu = gpus[static_cast<size_t>(gpu_index)];
@@ -279,6 +281,7 @@ int kimodo_gpu_info_get(int gpu_index, kimodo_gpu_info *out) {
         out->name[n] = '\0';
         out->memory_total = gpu.memory_total;
         out->memory_free = gpu.memory_free;
+        if (out->size == sizeof(*out)) out->type = static_cast<uint32_t>(gpu.type);
         return 0;
     } catch (...) { return -1; }
 }
@@ -388,6 +391,7 @@ void kimodo_runtime_options_init(kimodo_runtime_options *o) {
     if (!o) return;
     *o = kimodo_runtime_options{};
     o->size = sizeof(*o);
+    o->gpu_index = KIMODO_GPU_AUTO;
 }
 
 kimodo_status kimodo_generate_sequence(kimodo_model *m, const kimodo_request *request,

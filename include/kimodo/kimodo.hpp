@@ -80,9 +80,13 @@ enum class device : std::uint32_t {
 
 // How a model runs.  These are the library's only levers: it reads no
 // environment variables (the tools translate theirs into these).
+// gpu_index meaning "the first discrete GPU, else 0": Vulkan may list a
+// laptop's integrated GPU first.
+inline constexpr unsigned gpu_auto = KIMODO_GPU_AUTO;
+
 struct runtime_options {
     device backend = device::automatic;
-    unsigned gpu_index = 0;                   // among the GPUs list_gpus() reports
+    unsigned gpu_index = gpu_auto;            // among the GPUs list_gpus() reports
     unsigned threads = 0;                     // CPU threads; 0 uses every hardware thread
     // Text encoder layers on the device at once: 0 decides (all 32 when the
     // device has room beside the motion model, else 8), 1..32 sets it.
@@ -146,12 +150,20 @@ struct build_information {
 
 // The GPUs the library can use, in gpu_index order: Vulkan's, or Metal's
 // one on Apple.
+enum class gpu_type {
+    unknown = KIMODO_GPU_UNKNOWN,
+    discrete = KIMODO_GPU_DISCRETE,           // its own memory: a graphics card
+    integrated = KIMODO_GPU_INTEGRATED,       // shares the system's memory
+};
 struct gpu_description {
     std::string name;
     std::uint64_t memory_total = 0;           // bytes
     std::uint64_t memory_free = 0;            // bytes free now, as the driver reports it
+    gpu_type type = gpu_type::unknown;
 };
 std::vector<gpu_description> list_gpus();
+// What gpu_auto resolves to: the first discrete GPU, else 0.
+[[nodiscard]] unsigned default_gpu();
 
 // A model's skeleton, from NVIDIA Kimodo's definitions.
 struct skeleton_view {

@@ -39,8 +39,11 @@ extern "C" {
 
 /* 2: kinematic constraints.  3: the in-process engine -- runtime options
  * honoured, opening by data folder, capabilities, skeleton, limits,
- * sequences, progress and cancel, constraints JSON, text embeddings, logs. */
-#define KIMODO_CAPI_ABI_VERSION 3
+ * sequences, progress and cancel, constraints JSON, text embeddings, logs.
+ * 4: kimodo_gpu_info.type (discrete or integrated) and KIMODO_GPU_AUTO, the
+ * initializer's gpu_index, which prefers a discrete GPU: a laptop's Vulkan
+ * may list its integrated GPU first. */
+#define KIMODO_CAPI_ABI_VERSION 4
 
 typedef struct kimodo_model kimodo_model;
 typedef struct kimodo_motion kimodo_motion;
@@ -58,7 +61,10 @@ typedef struct kimodo_runtime_options {
     kimodo_device device;
     const char *backend_dir;    /* unused: every backend is built into the library */
     /* ABI 3 */
-    uint32_t gpu_index;         /* which GPU, 0..kimodo_gpu_count()-1 (Metal: 0) */
+    /* Which GPU, 0..kimodo_gpu_count()-1 (Metal: 0), or KIMODO_GPU_AUTO
+     * (ABI 4; what kimodo_runtime_options_init sets): the first discrete GPU,
+     * else 0.  A caller that zero-fills the struct instead asks for GPU 0. */
+    uint32_t gpu_index;
     /* Text encoder layers kept on the device at once: 0 decides (all 32 when
      * the device has room for them beside the motion model, else 8), 1..32
      * sets it; 32 keeps the whole encoder resident. */
@@ -257,14 +263,26 @@ KIMODO_API void kimodo_set_log_callback(kimodo_log_fn callback, void *user_data,
  * Apple); 0 without one. */
 KIMODO_API int kimodo_gpu_count(void);
 
+/* gpu_index meaning "the first discrete GPU, else 0" (ABI 4). */
+#define KIMODO_GPU_AUTO 0xFFFFFFFFu
+
+typedef enum kimodo_gpu_type {
+    KIMODO_GPU_UNKNOWN = 0,
+    KIMODO_GPU_DISCRETE = 1,    /* its own memory: a graphics card */
+    KIMODO_GPU_INTEGRATED = 2,  /* shares the system's memory */
+} kimodo_gpu_type;
+
 typedef struct kimodo_gpu_info {
     uint32_t size;              /* caller sets sizeof(kimodo_gpu_info) */
     char name[256];             /* UTF-8, NUL-terminated */
     uint64_t memory_total;      /* bytes of device memory */
     uint64_t memory_free;       /* bytes free now, as the driver reports it */
+    /* ABI 4 */
+    uint32_t type;              /* a kimodo_gpu_type */
 } kimodo_gpu_info;
 
-/* Returns 0, or -1 for an index out of range or a bad struct. */
+/* Returns 0, or -1 for an index out of range or a bad struct.  An ABI 3
+ * caller's struct (its size ends at memory_free) is filled as far as it goes. */
 KIMODO_API int kimodo_gpu_info_get(int gpu_index, kimodo_gpu_info *out);
 
 /*

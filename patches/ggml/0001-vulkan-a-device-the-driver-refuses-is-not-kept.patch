@@ -1,0 +1,35 @@
+diff --git a/src/ggml-vulkan/ggml-vulkan.cpp b/src/ggml-vulkan/ggml-vulkan.cpp
+index 585e10d4..7ac374e7 100644
+--- a/src/ggml-vulkan/ggml-vulkan.cpp
++++ b/src/ggml-vulkan/ggml-vulkan.cpp
+@@ -1110,6 +1110,11 @@ struct vk_device_struct {
+     ~vk_device_struct() {
+         VK_LOG_DEBUG("destroy device " << name);
+ 
++        if (!device) {
++            // Never created (the driver refused it): nothing of Vulkan's to release.
++            return;
++        }
++
+         device.destroyFence(fence);
+ 
+         ggml_vk_destroy_buffer(sync_staging);
+@@ -6156,7 +6161,9 @@ static vk_device ggml_vk_get_device(size_t idx) {
+     if (vk_instance.devices[idx] == nullptr) {
+         VK_LOG_DEBUG("Initializing new vk_device");
+         vk_device device = std::make_shared<vk_device_struct>();
+-        vk_instance.devices[idx] = device;
++        // Registered below, once it exists: a throw on the way (the driver
++        // refusing the device) must not leave a half-built device here, to be
++        // handed out by the next call and torn down as if it were whole.
+ 
+         device->memory_logger = std::unique_ptr<vk_memory_logger>(new vk_memory_logger());
+ 
+@@ -7079,6 +7086,7 @@ static vk_device ggml_vk_get_device(size_t idx) {
+             device->mmvq_mode = 1;
+         }
+ 
++        vk_instance.devices[idx] = device;
+         return device;
+     }
+ 

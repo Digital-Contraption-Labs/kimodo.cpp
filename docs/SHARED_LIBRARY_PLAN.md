@@ -135,6 +135,22 @@ switch those paths off and the reference model is F32.
 CPU are wired in (`KIMODO_HAVE_GGML_VULKAN`).  ggml's Metal backend is not
 used anywhere in this code.
 
+**Patches to ggml.**  `patches/ggml/*.patch` are `git diff`s of the submodule
+against its pinned commit, applied to its working tree by the configure (in
+name order; one already present is skipped, one that no longer applies stops
+the configure).  `git status` shows the submodule modified for that reason.
+Each is a fix the shared library needs that upstream does not have yet, to be
+offered upstream and dropped when the pin moves past it:
+
+- `0001-vulkan-a-device-the-driver-refuses-is-not-kept`: `ggml_vk_get_device`
+  registered its device before creating it, so a driver refusing
+  `vkCreateDevice` (the Radeon 890M of a hybrid laptop answers
+  `ErrorExtensionNotPresent`) left a half-built device that the next call
+  handed out and that ggml's static teardown destroyed with Vulkan calls on a
+  null device -- a fast-fail at `FreeLibrary` or process exit, after
+  `kimodo_open` had already reported the refusal.  The device is registered
+  once it exists, and the destructor of one that never was releases nothing.
+
 **Post-processing is x86 only.**  The vendored MotionCorrection library is SSE
 code built with AVX, so `CMakeLists.txt` builds it only when
 `CMAKE_SYSTEM_PROCESSOR` is an x86 name.  On ARM, foot-skate cleanup and the

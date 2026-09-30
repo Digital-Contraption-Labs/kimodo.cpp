@@ -25,7 +25,8 @@
  *                          open without the text encoder, as on a phone, and
  *                          generate from an embedding saved elsewhere
  *   Common: --prompt P (repeat --prompt/--frames for segments), --frames N,
- *   --steps N, --seed N, --motion-name F, --gpu N, --cpu, --log, --max-frames N.
+ *   --steps N, --seed N, --motion-name F, --gpu N (the first discrete GPU
+ *   unless given), --cpu, --log, --max-frames N.
  *
  * Each stage prints a line; clips end with their shape and a checksum.
  * Exits 0 when every check passed.
@@ -442,6 +443,20 @@ static void embedding_check(kimodo_model *model) {
     api.motion_free(from_text);
 }
 
+/* The GPU the library will use: --gpu, or its own choice (the first discrete
+ * GPU, else 0) when that was not given. */
+static int chosen_gpu(void) {
+    if (settings.gpu != KIMODO_GPU_AUTO) return (int)settings.gpu;
+    const int gpus = api.gpu_count();
+    for (int index = 0; index < gpus; ++index) {
+        kimodo_gpu_info gpu;
+        memset(&gpu, 0, sizeof gpu);
+        gpu.size = sizeof gpu;
+        if (api.gpu_info_get(index, &gpu) == 0 && gpu.type == KIMODO_GPU_DISCRETE) return index;
+    }
+    return 0;
+}
+
 static kimodo_model *open_model(void) {
     kimodo_runtime_options runtime;
     api.runtime_options_init(&runtime);
@@ -471,7 +486,7 @@ static int data_folder_run(void) {
             kimodo_gpu_info gpu;
             memset(&gpu, 0, sizeof gpu);
             gpu.size = sizeof gpu;
-            const int have_gpu = api.gpu_info_get((int)settings.gpu, &gpu) == 0;
+            const int have_gpu = api.gpu_info_get(chosen_gpu(), &gpu) == 0;
             const double private_now = private_mib(), gpu_free = have_gpu ? (double)gpu.memory_free / (1024.0 * 1024.0) : -1;
             printf("cycle %lu: process private %.0f MiB, GPU free %.0f MiB\n", cycle, private_now, gpu_free);
             if (cycle == 1) { first_private = private_now; first_gpu = gpu_free; }
@@ -597,6 +612,7 @@ static int data_folder_run(void) {
 static int run(int argc, char **argv) {
     settings.library = default_library;
     settings.steps = 10;
+    settings.gpu = KIMODO_GPU_AUTO;
     settings.seed = 1;
     unsigned long frames = 60;
     for (int i = 1; i < argc; ++i) {
@@ -670,9 +686,11 @@ static int run(int argc, char **argv) {
         memset(&gpu, 0, sizeof gpu);
         gpu.size = sizeof gpu;
         if (api.gpu_info_get(index, &gpu) != 0) { fail("kimodo_gpu_info_get"); continue; }
-        printf("GPU %d: %s, %.1f of %.1f GiB free\n", index, gpu.name, (double)gpu.memory_free / 1073741824.0,
-               (double)gpu.memory_total / 1073741824.0);
+        printf("GPU %d: %s (%s), %.1f of %.1f GiB free\n", index, gpu.name,
+               gpu.type == KIMODO_GPU_DISCRETE ? "discrete" : gpu.type == KIMODO_GPU_INTEGRATED ? "integrated" : "unknown type",
+               (double)gpu.memory_free / 1073741824.0, (double)gpu.memory_total / 1073741824.0);
     }
+    if (gpus) printf("GPU %d is the library's choice\n", chosen_gpu());
     kimodo_limits ceilings;
     memset(&ceilings, 0, sizeof ceilings);
     ceilings.size = sizeof ceilings;
@@ -727,6 +745,9 @@ static int run(int argc, char **argv) {
 }
 
 int main(int argc, char **argv) {
+    /* Every line out at once: what was printed before a fault inside the
+     * library is the evidence, and a redirected stdout would hold it back. */
+    setvbuf(stdout, NULL, _IONBF, 0);
 #if defined(_WIN32)
     /* The arguments as UTF-8, whatever the code page: the API takes UTF-8
      * paths, and a folder name with an accent must survive the trip. */

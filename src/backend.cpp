@@ -70,18 +70,24 @@ std::mutex backend_start_mutex;
 
 std::expected<ggml_backend *, std::string> start_backend(const runtime_options &options, bool f32_parity) {
     ggml_backend_t backend = nullptr;
+    // gpu_auto: the first discrete GPU, else 0 (Metal has the one).
+    const bool wants_gpu = options.backend != device::cpu;
+    const unsigned gpu = options.gpu_index == gpu_auto ? (wants_gpu ? default_gpu() : 0) : options.gpu_index;
 #if defined(KIMODO_HAVE_GGML_VULKAN)
-    if (options.backend != device::cpu) {
+    if (wants_gpu) {
         const std::scoped_lock lock(backend_start_mutex);
         const int count = ggml_backend_vk_get_device_count();
         if (count > 0) {
-            if (options.gpu_index >= static_cast<unsigned>(count))
-                return std::unexpected("gpu_index " + std::to_string(options.gpu_index) + " is out of range: there " +
+            if (gpu >= static_cast<unsigned>(count))
+                return std::unexpected("gpu_index " + std::to_string(gpu) + " is out of range: there " +
                                        (count == 1 ? std::string("is 1 GPU") : "are " + std::to_string(count) + " GPUs"));
             std::optional<vulkan_f32_parity> parity;
             if (f32_parity) parity.emplace();
-            backend = ggml_backend_vk_init(options.gpu_index);
-            if (!backend) return std::unexpected("cannot start Vulkan on GPU " + std::to_string(options.gpu_index));
+            // ggml throws (vk::SystemError) when the driver refuses the device;
+            // that unwinds through here to the C API's catch, so the build
+            // must not assume ggml's C functions never throw (/EHs, not /EHsc).
+            backend = ggml_backend_vk_init(gpu);
+            if (!backend) return std::unexpected("cannot start Vulkan on GPU " + std::to_string(gpu));
         } else if (options.backend == device::vulkan) {
             return std::unexpected("no Vulkan GPU was found");
         }
@@ -92,9 +98,9 @@ std::expected<ggml_backend *, std::string> start_backend(const runtime_options &
 #endif
 #if defined(KIMODO_HAVE_GGML_METAL)
     // Apple: Metal drives the machine's one GPU; it has no parity switches.
-    if (!backend && options.backend != device::cpu && options.backend != device::vulkan) {
-        if (options.gpu_index != 0)
-            return std::unexpected("gpu_index " + std::to_string(options.gpu_index) + " is out of range: Metal drives one GPU, 0");
+    if (!backend && wants_gpu && options.backend != device::vulkan) {
+        if (gpu != 0)
+            return std::unexpected("gpu_index " + std::to_string(gpu) + " is out of range: Metal drives one GPU, 0");
         backend = ggml_backend_metal_init();
         if (!backend && options.backend == device::metal) return std::unexpected("cannot start Metal");
     }

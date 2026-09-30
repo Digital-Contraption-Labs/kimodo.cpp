@@ -123,6 +123,32 @@ add_dependencies(kimodo-capi-smoke kimodo)
 if(EXISTS "${KIMODO_GGML_SOURCE_DIR}/CMakeLists.txt")
   # GGML is a pinned submodule: portable outside Nix, patchable, and kept
   # current independently of a distribution package.
+  #
+  # The patches: patches/ggml/*.patch, each a `git diff` of the submodule
+  # against its pinned commit, applied to its working tree here, in name
+  # order, when the submodule is the source (a KIMODO_GGML_SOURCE_DIR of the
+  # user's own is left alone).  One already in the tree is skipped; one that
+  # no longer applies stops the configure, so the pin and the patch move
+  # together.  `git status` then shows the submodule modified: that is the
+  # patches, and `git -C ggml diff` is their text.
+  if(KIMODO_GGML_SOURCE_DIR STREQUAL "${CMAKE_CURRENT_SOURCE_DIR}/ggml" AND GIT_FOUND)
+    file(GLOB KIMODO_GGML_PATCHES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/patches/ggml/*.patch")
+    list(SORT KIMODO_GGML_PATCHES)
+    foreach(KIMODO_PATCH IN LISTS KIMODO_GGML_PATCHES)
+      execute_process(COMMAND "${GIT_EXECUTABLE}" -C "${KIMODO_GGML_SOURCE_DIR}" apply --reverse --check "${KIMODO_PATCH}"
+                      RESULT_VARIABLE KIMODO_PATCH_PRESENT OUTPUT_QUIET ERROR_QUIET)
+      if(KIMODO_PATCH_PRESENT EQUAL 0)
+        continue()
+      endif()
+      execute_process(COMMAND "${GIT_EXECUTABLE}" -C "${KIMODO_GGML_SOURCE_DIR}" apply "${KIMODO_PATCH}"
+                      RESULT_VARIABLE KIMODO_PATCH_RESULT ERROR_VARIABLE KIMODO_PATCH_ERROR)
+      if(NOT KIMODO_PATCH_RESULT EQUAL 0)
+        message(FATAL_ERROR "${KIMODO_PATCH} does not apply to the ggml submodule at its pinned commit:\n${KIMODO_PATCH_ERROR}")
+      endif()
+      get_filename_component(KIMODO_PATCH_NAME "${KIMODO_PATCH}" NAME)
+      message(STATUS "Applied ${KIMODO_PATCH_NAME} to ggml")
+    endforeach()
+  endif()
   set(GGML_BUILD_TESTS OFF CACHE BOOL "" FORCE)
   set(GGML_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
   set(GGML_NATIVE OFF CACHE BOOL "" FORCE)
@@ -155,6 +181,20 @@ if(EXISTS "${KIMODO_GGML_SOURCE_DIR}/CMakeLists.txt")
     set(SPIRV-Headers_DIR "${CMAKE_CURRENT_SOURCE_DIR}/cmake/spirv-headers" CACHE PATH "SPIR-V headers' CMake package" FORCE)
   endif()
   add_subdirectory("${KIMODO_GGML_SOURCE_DIR}" "${CMAKE_BINARY_DIR}/ggml" EXCLUDE_FROM_ALL)
+  if(MSVC)
+    # ggml's Vulkan backend throws (vk::SystemError) when a driver refuses a
+    # device or memory runs out, and the exception crosses ggml's C API into
+    # this code on its way to the catch in kimodo_open.  CMake's default
+    # /EHsc has the compiler assume extern "C" functions never throw, so a
+    # throw through such a call site ran the wrong cleanups and killed the
+    # host process (a laptop whose Vulkan lists its integrated GPU first).
+    # /EHs keeps C++ unwinding sound through those calls.  ggml, added
+    # above, keeps its own flags; this applies to the targets of this folder.
+    string(REPLACE "/EHsc" "/EHs" CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS}")
+    if(NOT CMAKE_CXX_FLAGS MATCHES "/EHs")
+      string(APPEND CMAKE_CXX_FLAGS " /EHs")
+    endif()
+  endif()
   get_directory_property(KIMODO_GGML_VERSION DIRECTORY "${KIMODO_GGML_SOURCE_DIR}" DEFINITION GGML_VERSION)
   get_directory_property(KIMODO_GGML_COMMIT DIRECTORY "${KIMODO_GGML_SOURCE_DIR}" DEFINITION GGML_BUILD_COMMIT)
   set(KIMODO_HAVE_GGML TRUE)
