@@ -25,7 +25,8 @@
  *                          open without the text encoder, as on a phone, and
  *                          generate from an embedding saved elsewhere
  *   Common: --prompt P (repeat --prompt/--frames for segments), --frames N,
- *   --steps N, --seed N, --motion-name F, --gpu N (the first discrete GPU
+ *   --steps N, --seed N, --motion-name F, --text-name F (a text encoder in the
+ *   data folder other than the library's default Q8_0), --gpu N (the first discrete GPU
  *   unless given), --cpu, --log, --max-frames N.
  *
  * Each stage prints a line; clips end with their shape and a checksum.
@@ -229,7 +230,7 @@ static int write_floats(const char *path, const float *values, size_t count) {
 /* ---- Settings -------------------------------------------------------------- */
 #define MAX_SEGMENTS 16
 static struct {
-    const char *library, *motion, *text, *data, *motion_name, *constraints, *dump, *save_embedding, *embedding_file;
+    const char *library, *motion, *text, *data, *motion_name, *text_name, *constraints, *dump, *save_embedding, *embedding_file;
     kimodo_segment segments[MAX_SEGMENTS];
     uint32_t segment_count;
     unsigned long frames, steps, cycles, gpu, max_frames;
@@ -240,7 +241,7 @@ static struct {
 static void usage(FILE *out) {
     fprintf(out,
         "Usage: kimodo-capi-smoke [--library <path>]\n"
-        "         [--motion <gguf> --text <gguf> | --data <folder> [--motion-name <file>]]\n"
+        "         [--motion <gguf> --text <gguf> | --data <folder> [--motion-name <file>] [--text-name <file>]]\n"
         "         [--prompt <text> [--frames N]]... [--steps N] [--seed N] [--gpu N] [--max-frames N]\n"
         "         [--keyframe] [--embedding] [--constraints <json>] [--cancel-after N] [--cycles N]\n"
         "         [--dump <prefix>] [--log] [--cpu] [--save-embedding <file>]\n"
@@ -465,7 +466,7 @@ static kimodo_model *open_model(void) {
     if (settings.cpu) runtime.device = KIMODO_DEVICE_CPU;
     char error[1024] = {0};
     const double started = now_seconds();
-    kimodo_model *model = api.open(settings.data, settings.motion_name, settings.no_text ? "" : NULL, &runtime, error, (int)sizeof error);
+    kimodo_model *model = api.open(settings.data, settings.motion_name, settings.no_text ? "" : settings.text_name, &runtime, error, (int)sizeof error);
     if (!model) { printf("  kimodo_open: %s\n", error); return NULL; }
     printf("opened %s in %.1f s: skeleton %s, %d joints\n", settings.data, now_seconds() - started,
            api.model_skeleton(model), api.model_joints(model));
@@ -630,6 +631,7 @@ static int run(int argc, char **argv) {
         else if (!strcmp(arg, "--text")) settings.text = value;
         else if (!strcmp(arg, "--data")) settings.data = value;
         else if (!strcmp(arg, "--motion-name")) settings.motion_name = value;
+        else if (!strcmp(arg, "--text-name")) settings.text_name = value;
         else if (!strcmp(arg, "--constraints")) settings.constraints = value;
         else if (!strcmp(arg, "--dump")) settings.dump = value;
         else if (!strcmp(arg, "--save-embedding")) settings.save_embedding = value;

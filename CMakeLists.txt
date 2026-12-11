@@ -249,6 +249,11 @@ if(EXISTS "${KIMODO_GGML_SOURCE_DIR}/CMakeLists.txt")
       # MotionCorrection's Compiler.h defines FORCE_INLINE for MSVC and GCC
       # only; Clang (the Android NDK, Apple) takes GCC's.
       target_compile_definitions(kimodo-postprocess PRIVATE "FORCE_INLINE=inline __attribute__((always_inline))")
+      # Math/Scalar.h calls labs / llabs with only <math.h> and <stdint.h>
+      # included; MSVC's and libstdc++'s headers bring <stdlib.h> in on the
+      # way, Apple's libc++ does not.  Included here so the vendored code
+      # stays unmodified.
+      target_compile_options(kimodo-postprocess PRIVATE -include stdlib.h)
     endif()
     if(KIMODO_POSTPROCESS_SIMD STREQUAL "neon")
       # MotionCorrection's <immintrin.h> is sse2neon's (see its README).
