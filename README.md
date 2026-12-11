@@ -131,7 +131,8 @@ the local cache into `dist\kimodo-windows`. `scripts\build\stage_to_cf.bat
 way; the Linux and Android builds compile against the pinned `vulkan-headers`
 and `spirv-headers` submodules. On a Mac, `build_library_macos.sh` builds
 `libkimodo.dylib` and `build_library_ios.sh` `kimodo.xcframework`, both on
-ggml's Metal backend. The plan for
+ggml's Metal backend; [`docs/MAC_BUILD_HANDOFF.md`](docs/MAC_BUILD_HANDOFF.md)
+is the short road through a Mac build. The plan for
 the library and its other platforms is in
 [`docs/SHARED_LIBRARY_PLAN.md`](docs/SHARED_LIBRARY_PLAN.md).
 

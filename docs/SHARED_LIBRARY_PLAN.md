@@ -629,15 +629,19 @@ was at hand, so nothing Apple-specific has been compiled or run.
   with fast math, so its results will differ from Vulkan's and the CPU's;
   how much is the question.
 
-To run on the Mac, from the repository root, in order:
+To run on the Mac, from the repository root, in order (prerequisites,
+weights and staging into CF are in
+[`MAC_BUILD_HANDOFF.md`](MAC_BUILD_HANDOFF.md)):
 
 1. `scripts/build/build_library_macos.sh`
    Configures and builds, then prints `libkimodo.dylib exports 29 kimodo_*
    functions and nothing else`, a `libkimodo.dylib loads ...` line naming
    only `/usr/lib` libraries and `/System/Library/Frameworks` (Metal,
-   Foundation, Accelerate among them), `Packaged ...`, then `abi 3 (header
-   3)`, `library 0.1.0 (commit ...): CPU + Metal, post-processing yes`, a
-   `GPU 0:` line naming the Mac's GPU, and `ok`.
+   Foundation, Accelerate among them), `Packaged ...`, then `abi 4 (header
+   4)`, `library 0.1.0 (commit ...): CPU + Metal, post-processing yes`, a
+   `GPU 0: ... (discrete), ...` line naming the Mac's GPU (ggml's Metal
+   device reports itself as a GPU, not an integrated one), `GPU 0 is the
+   library's choice`, and `ok`.
 2. The command it prints last:
    `dist/kimodo-macos/tools/kimodo-capi-smoke --library dist/kimodo-macos/lib/libkimodo.dylib --data dist/kimodo-macos/weights --frames 90 --steps 20 --keyframe --embedding --log`
    Expect a `GPU 0:` line naming the Mac's GPU, `[kimodo info] text encoder:
