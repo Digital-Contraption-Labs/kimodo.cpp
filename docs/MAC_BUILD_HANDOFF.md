@@ -14,8 +14,8 @@ road through it, with what changed since the plan's Mac steps were written.
 | Windows (`kimodo.dll`, Vulkan) | yes | yes, in CF | Windows |
 | Linux (`libkimodo.so`, Vulkan) | yes | CPU only, in WSL | Windows (WSL) or Linux |
 | Android (`libkimodo.so`, Vulkan) | yes | not yet on a device | Windows, Linux or a Mac |
-| macOS (`libkimodo.dylib`, Metal) | **never** | **never** | a Mac |
-| iOS (`kimodo.xcframework`, Metal) | **never** | **never** | a Mac with Xcode |
+| macOS (`libkimodo.dylib`, Metal) | yes (2026-12-11) | yes, the smoke check on Metal and CPU | a Mac |
+| iOS (`kimodo.xcframework`, Metal) | yes (2026-12-11) | not yet: needs an app | a Mac with Xcode |
 
 The macOS and iOS code, CMake and scripts were written without a Mac: they
 pass a syntax check against ggml's real `ggml-metal.h`, `bash -n` and
@@ -130,8 +130,10 @@ dist/kimodo-macos/tools/kimodo-capi-smoke --library dist/kimodo-macos/lib/libkim
     --data dist/kimodo-macos/weights --frames 90 --steps 20 --keyframe --embedding --log
 ```
 
-Expect the GPU lines again, `[kimodo info] text encoder: all 32 layers
-resident ...` on a Mac with 16 GB or more, a `clip:` line, keyframe lines
+With a text encoder other than Q8_0 in the weights, add `--text-name
+Llama-3-Kimodo-Q4_K.gguf` (or whichever is there).  Expect the GPU lines
+again, `[kimodo info] text encoder: all 32 layers resident ...` on a Mac with
+16 GB or more (on 8 GB its layers stream in 8 at a time), a `clip:` line, keyframe lines
 ending `hips 0.0 mm from the target ... worst joint 0.0 degrees off` for the
 post-processed clip, `struct and JSON constraints give the same clip`, an
 `embedding:` line, and `ok`.  Run it again with `--cpu` added and compare:

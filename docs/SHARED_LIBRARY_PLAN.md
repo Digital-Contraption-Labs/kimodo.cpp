@@ -606,8 +606,57 @@ decisions of section 2.
   checked and packaged; not yet run on a device.
 - Every package now carries `tools/kimodo-capi-smoke`.
 
-**Steps 6 and 7, macOS and iOS: written 2026-09-29, not yet built.**  No Mac
-was at hand, so nothing Apple-specific has been compiled or run.
+**Steps 6 and 7, macOS and iOS: written 2026-09-29; built 2026-12-11, macOS
+run.**  The first Mac build was on a MacBook Air (Apple M2, 8 GB, macOS 27.2,
+Xcode 27.2), from `b5bb919` plus the three fixes below.
+
+- What the first build needed:
+  - Every `.sh` but the two download scripts was committed without its
+    executable bit (written on Windows); they are `100755` now.
+  - MotionCorrection's `Math/Scalar.h` calls `labs` / `llabs` with only
+    `<math.h>` and `<stdint.h>` included; MSVC's and libstdc++'s headers
+    bring `<stdlib.h>` in on the way, Apple's libc++ does not.  CMake
+    force-includes `stdlib.h` for Clang (`-include stdlib.h`), so the vendored
+    code stays unmodified.
+  - `kimodo-capi-smoke --data` always opened the library's default text
+    encoder (Q8_0); `--text-name <file>` now names another one in the data
+    folder, the twin of `--motion-name`.
+- macOS (`build_library_macos.sh`): every line the steps below expect.
+  `libkimodo.dylib` is 2.9 MB (no Vulkan shaders), 29 exports, loads only
+  `/usr/lib` and `/System/Library/Frameworks` (Accelerate, Foundation,
+  Metal, MetalKit, CoreFoundation, plus libc++ and libobjc); `abi 4 (header
+  4)`, `CPU + Metal, post-processing yes`, `GPU 0: Apple M2 (discrete), 5.3
+  of 5.3 GiB free`, `GPU 0 is the library's choice`, `ok`.
+- The generation check, `--frames 90 --steps 20 --keyframe --embedding
+  --log` with SOMA SEED and the **Q4_K** encoder (8 GB of memory: Q8_0 cannot
+  stay resident, and Q4_K is what an 8 GB Mac should install), passes on
+  Metal and on the CPU (`ok`): the keyframe lands 0.0 mm and 0.0 degrees off
+  post-processed (176 mm and 17.7 degrees off on Metal without it, 183 mm and
+  16.5 degrees on the CPU); struct and JSON constraints give the same clip;
+  ABI 2 arrays give the ABI 3 clip; the embedding route equals
+  `kimodo_generate`.  On Metal the encoder streams 8 layers at a time (5461
+  MiB free against the 7265 MiB residency needs); on the CPU all 32 layers
+  stay resident.
+- Time per 90-frame, 20-step clip: Metal 16.7-17.2 s (text encoder
+  streaming), CPU 49-62 s; the whole check 2 min 17 s on Metal, 6 min 58 s
+  on the CPU.
+- **Metal against the CPU** (the parity question), the same seed's first
+  clip, 90 frames x 30 joints: root 30.7 mm apart on average, 40.9 mm at
+  most (at the last frame); joint rotations 0.26 degrees apart on average,
+  0.80 at the 95th percentile, 2.61 at most.  The same motion; fast math's
+  drift accumulates along the root's path.  Metal against Vulkan is not yet
+  measured.
+- iOS (`build_library_ios.sh`): both slices build, `xcodebuild` joins them
+  (`kimodo.xcframework`, 5.8 MB), 29 exports, the same frameworks; packaged
+  with the motion models (3.40 GB) and no text encoder.  Not run: that needs
+  an app.
+- Android (`build_library_android.sh`) also builds on the Mac (NDK r27c,
+  27.2.12479018): 16 KB-aligned, 29 exports, needs `libm`, `libdl`,
+  `libvulkan`, `libc`.  Still not run on a device.
+- Staged into CF with `stage_to_cf.sh --target macos` (its first run against
+  CF itself): `external/kimodo/macos/` and the weights into
+  `Assets/kimodo/`.  iOS and Android are not staged: CF's loader does not
+  open the library on those hosts yet.
 
 - Engine: `KIMODO_DEVICE_METAL` (appended to the enum); `start_backend`
   starts ggml's Metal backend on Apple (one GPU, index 0; no parity
@@ -646,8 +695,11 @@ weights and staging into CF are in
    library's choice`, and `ok`.
 2. The command it prints last:
    `dist/kimodo-macos/tools/kimodo-capi-smoke --library dist/kimodo-macos/lib/libkimodo.dylib --data dist/kimodo-macos/weights --frames 90 --steps 20 --keyframe --embedding --log`
+   Add `--text-name Llama-3-Kimodo-Q4_K.gguf` (or the encoder installed)
+   when the data folder has no Q8_0.
    Expect a `GPU 0:` line naming the Mac's GPU, `[kimodo info] text encoder:
-   all 32 layers resident ...` (on a Mac with 16 GB or more), a `clip:` line,
+   all 32 layers resident ...` (on a Mac with 16 GB or more; with less, its
+   layers stream in 8 at a time), a `clip:` line,
    the keyframe lines ending `hips 0.0 mm from the target ... worst joint 0.0
    degrees off` for the post-processed clip, `struct and JSON constraints
    give the same clip`, an `embedding:` line, and `ok`.  Then the same with
@@ -665,8 +717,8 @@ through `scripts/build/package.cmake`; `stage_to_cf.bat` (Windows) and
 `stage_to_cf.sh` (macOS, Linux) copy a package to
 `<CF>/external/kimodo/<target>/` and its weights to `<CF>/Assets/kimodo/`,
 both tested against a stand-in CF tree (the library folder mirrored, CF's own
-files in `Assets/kimodo` kept, a folder without `Assets/` refused).  Not yet
-run against CF itself.
+files in `Assets/kimodo` kept, a folder without `Assets/` refused), and on
+2026-12-11 against CF itself (macOS).
 
 Open, besides section 12's questions: the iOS deployment target (16.4) and
 the framework's bundle identifier (`org.kimodo-cpp.kimodo`, the CMake cache
