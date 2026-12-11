@@ -51,11 +51,15 @@ git pull
 git submodule update --init --recursive
 ```
 
-**The `ggml` submodule shows as modified after the first configure, and
-that is expected.**  CMake applies `patches/ggml/*.patch` to the submodule's
-working tree when it configures (skipping a patch already applied, stopping
-on one that no longer applies), so `git status` shows ` m ggml`.  Do not
-commit inside the submodule.  The one patch today,
+**The `ggml` submodule is patched by the configure.**  CMake applies
+`patches/ggml/*.patch` to the submodule's working tree when it configures
+(skipping a patch already applied, stopping on one that no longer applies).
+`.gitmodules` sets `ignore = dirty` for `ggml`, so `git status` stays clean
+about those edits but still shows a change of the pinned commit;
+`git -C ggml status` and `git -C ggml diff` show the patches applied.  A
+change to ggml belongs in a new patch in `patches/ggml/`, not in a commit
+inside the submodule: hand edits there are hidden from the top-level
+`git status` too.  The one patch today,
 `0001-vulkan-a-device-the-driver-refuses-is-not-kept`, touches only the
 Vulkan backend: it changes nothing on Metal, and it matters on Android.  If
 a later pull moves the ggml pin and `git submodule update` refuses because

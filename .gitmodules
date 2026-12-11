@@ -2,6 +2,7 @@
 	path = ggml
 	url = https://github.com/ggml-org/ggml.git
 	branch = master
+	ignore = dirty
 [submodule "eigen"]
 	path = eigen
 	url = https://gitlab.com/libeigen/eigen.git

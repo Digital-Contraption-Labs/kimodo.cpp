@@ -129,8 +129,9 @@ if(EXISTS "${KIMODO_GGML_SOURCE_DIR}/CMakeLists.txt")
   # order, when the submodule is the source (a KIMODO_GGML_SOURCE_DIR of the
   # user's own is left alone).  One already in the tree is skipped; one that
   # no longer applies stops the configure, so the pin and the patch move
-  # together.  `git status` then shows the submodule modified: that is the
-  # patches, and `git -C ggml diff` is their text.
+  # together.  `.gitmodules` sets `ignore = dirty` for ggml, so the top-level
+  # `git status` stays clean about the patched files; `git -C ggml diff` is
+  # their text.
   if(KIMODO_GGML_SOURCE_DIR STREQUAL "${CMAKE_CURRENT_SOURCE_DIR}/ggml" AND GIT_FOUND)
     file(GLOB KIMODO_GGML_PATCHES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/patches/ggml/*.patch")
     list(SORT KIMODO_GGML_PATCHES)

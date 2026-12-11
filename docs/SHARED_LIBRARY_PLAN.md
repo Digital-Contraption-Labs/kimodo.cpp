@@ -138,7 +138,9 @@ used anywhere in this code.
 **Patches to ggml.**  `patches/ggml/*.patch` are `git diff`s of the submodule
 against its pinned commit, applied to its working tree by the configure (in
 name order; one already present is skipped, one that no longer applies stops
-the configure).  `git status` shows the submodule modified for that reason.
+the configure).  `.gitmodules` sets `ignore = dirty` for `ggml`, so the
+top-level `git status` does not report the patched files (a change of the
+pinned commit still shows); `git -C ggml diff` is the patches' text.
 Each is a fix the shared library needs that upstream does not have yet, to be
 offered upstream and dropped when the pin moves past it:
 
